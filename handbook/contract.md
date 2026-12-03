@@ -1,49 +1,48 @@
 ---
 tags: [handbook, contract, cli]
 description: "The observable public contract of the seven CLI entries, the target.method(payload) call shape, admission rules, boundaries, and error behavior."
-version: 5
+version: 12
 ---
 
 # Contract
 
 ## What
 
-The canonical `tools.schema` uses one public command tree. A first-level entry addresses a target, a method names the operation, and the payload definition, argv metadata, help text, and owner routing all belong to that same schema surface:
+The canonical `src/api/tools.schema.json` is now a Draft-07 JSON Schema of JSON-RPC 2.0 API requests, success/error responses and non-empty batches. `definitions.ApiRequest.oneOf` references the 19 sole method definitions; each defines an exact `target.method` identity and its named `params` payload, sharing the generic Request envelope. Metadata and payload constraints remain owned by that same definition. See [[handbook/api]] for the wire contract.
 
-```text
-tools.schema
-└── target
-    └── method
-        └── payload attributes
-```
-
-This structure keeps every CLI surface discoverable through `ctx help`, validated by JSON Schema Draft-07, and routed dynamically at runtime without a second CLI catalog or hard-coded command imports. Descriptions, help, usage, and argv fields are projections of the same method node. There is no `tools.cli` catalog, no flat command catalog, and no `apiRef` layer between the CLI and that one definition.
+The owner has authorized direct domain-class execution of RPC2 messages after the schema/consumer phase. tools.schema.mjs derives the catalog, payload factories and tool graph from the original ApiRequest refs, with schema2object checking combinators internally. No expansion API, normalized schema, second catalog, executor framework or compatibility layer is introduced. CLI stdout now carries RPC2 responses; the 19 methods and domain results retain their meaning. See [[handbook/api]] for the accepted execution profile; MCP remains separate and runtime acceptance requires independent evidence.
 
 The seven first-level entries carry 19 methods in total. The method name is the schema identity; the usage string is its projection on the command line.
 
 | Target | Kind | Methods | Usage |
 | --- | --- | --- | --- |
 | `help` | CLI control entry | `render` | `ctx help [--full]` |
-| `sql` | Unified Data Service `sql` projection | `run` | `ctx sql "<SELECT ...>" [--root <path>] [--owners <list>]` |
-| `cache` | Unified Data Service `cache` entry | `status`, `build`, `clear` | `ctx cache status [owners]`, `ctx cache build [owners]`, `ctx cache clear [owners]` |
-| `rule` | Semantic service | `run` | `ctx rule [--root <path>]` |
-| `skill` | Semantic service | `query`, `load`, `list` | `ctx skill query [term]`, `ctx skill load <name> [into...]`, `ctx skill list` |
+| `sql` | Unified Data Service | `query` | `ctx sql "<SELECT ...>" [--owners <list>]` |
+| `cache` | Unified Data Service | `getStatus`, `refresh`, `clear` | `ctx cache <getStatus\|refresh\|clear> [owners]` |
+| `rule` | Semantic service | `read` | `ctx rule [--root <path>]` |
+| `skill` | Semantic service | `search`, `read`, `list` | `ctx skill search [term]`, `ctx skill read <name> [into...]`, `ctx skill list` |
 | `handbook` | Semantic service | `read` (disabled; reports a maintenance status) | `ctx handbook [--chapter <name>\|--tags <list>\|--ids <list>]` |
-| `codebase` | Semantic service | `relate`, `token`, `search`, `slice`, `contain`, `call`, `dep`, `data`, `seq` | `ctx codebase relate <token> [--top <n>]`, `ctx codebase token <set\|get\|row\|del> ...`, `ctx codebase search <query> [--limit <n>] [--path <prefix>]`, `ctx codebase slice <path> [--start <n>] [--end <n>]`, `ctx codebase contain <symbol> [--depth <n>]`, `ctx codebase call <symbol> [--direction <in\|out\|both>]`, `ctx codebase dep <symbol> [--direction <in\|out\|both>]`, `ctx codebase data <symbol>`, `ctx codebase seq <from> <to>` |
+| `codebase` | Semantic service | `searchText`, `readLines`, `getStructure`, `findCallers`, `findCallees`, `getDependencies`, `getDependents`, `getDataFlow`, `findCallPath` | `ctx codebase <method> ...` — exact payload and behavior in [[handbook/api]] and canonical schema |
 
-Each method node carries `description`, `help`, `usage`, and a `payload` whose attributes carry descriptions and argv metadata. `file` is an internal data capability of the Unified Data Service, not a public target.
+Each method definition carries description/help/usage/output metadata and an allOf specialization whose params attributes carry descriptions and argv metadata. `file` is an internal data capability of the Unified Data Service, not a public target.
 
 `ctx handbook` is currently unavailable against the notes in this directory because the runtime handbook module is disabled and its rewrite is withdrawn by ADR-008 in [[handbook/decisions]]; see the known gap in [[handbook/README]]. The contract for that target is stated here as the accepted target state, not as current verified behavior.
 
 ## Call contract
 
+The semantic form remains target.method(payload); its wire form is JSON-RPC 2.0. CliApplication directly validates the message and invokes the existing domain class method with its named params. The canonical executable accepts argv or one stdin JSON document with --rpc2; both return RPC2 envelopes, with no legacy output/exit compatibility path. The detailed execution/error/batch profile is owned by [[handbook/api]].
+
 The CLI is a thin projection of calls into stateful semantic Class Instances or named stateless APIs. Every command is a Call with the uniform shape `target.method(payload)`.
+
+Each call has a Worktree domain instance at `call.worktree`. Root defaults to its detected `cwd`, including calls made from a worktree subdirectory. An absent or valueless `--root` uses that default; an explicit value selects a root relative to the original invocation cwd. When discovery yields multiple worktrees, the CLI returns a `WorktreeList` with candidates and a selection route before invoking any command owner. This is a successful context-selection result, not an error or permission to choose master. Actual discovery failures preserve the scope, stable code and recovery direction. See [[handbook/api]] and [[handbook/modules]].
 
 `tools.schema` admits and validates the input payload. The target is injected and allowlisted. Ports are injected. A call produces a bounded Result Object or evidence value and does not require an output-schema gate; output remains projection data and is not rejected merely for shape.
 
-If one result is passed to another API, it becomes that receiving API's input and is validated only at the receiving boundary. No command invents a private schema, and no command performs arbitrary dynamic method dispatch. The payload is a JSON Schema Draft-07 value structure in `tools.schema.json`: `required`, `default`, `minimum`, `enum` and the argv keywords are properties of that schema and nowhere else. `CliApplication` converts argv to the payload and `schema2object` (`ObjectTree.from`) validates it and supplies the schema defaults before the target method is called, so a target owner receives a complete payload and declares no defaults of its own. `CliApplication` resolves `target.method`, validates argv against that method's payload attributes, converts argv into the payload object, and loads the target owner through internal implementation routing. No business command is hard-coded into it. If a target owner is unavailable, the error is returned through the standard error transport with a non-zero result. A semantic module (`rule`, `skill`, `handbook`, `codebase`) switched off by `modules.<name>: false` in the configuration is unavailable in this sense: `CliApplication` returns `MODULE_DISABLED` naming the module and the setting to enable, and does not load the owner. The switch defaults to on.
+If one result is passed to another API, it becomes that receiving API's input and is validated only at the receiving boundary. No command invents a private schema or performs arbitrary method dispatch. `tools.schema.json` alone owns required/default/minimum/enum and argv metadata. CliApplication admits the generic envelope, exact method and original params/defaults before Worktree selection; a selected-root call then invokes the domain owner directly. A valid selection result stops before owner invocation. Config `modules.<name>: false` returns method-unavailable -32601 with MODULE_DISABLED and recovery guidance, without loading the owner. The switch defaults to on. Protocol/domain failures are RPC error envelopes rather than OS exit codes; maintenance ModuleStatus remains a success value.
 
 Cross-module information is obtained by the caller through separate module calls. Each result stays scoped to its module, and the caller interprets the results. The CLI does not merge sibling service results, and there is no global composition command, composition service, or merged CLI layer.
+
+Multi-method targets require an explicit schema method; unknown or omitted methods return -32601, including flag-bearing calls. Invalid method params return -32602. No old aliases remain. Single-method targets retain their short forms. Symbol ambiguity, exact endpoint matching, bounded call paths, partial data-flow evidence and retired SQL capability are governed by [[handbook/api]].
 
 ## Admission contract
 
@@ -71,15 +70,15 @@ The Unified Data Service owns the `file`, `sql`, and `cache` submodules: file ad
 
 ## Cache contract
 
-`ctx cache status` asks the same coordinator predicate that load uses; it does not infer freshness from table existence. `ctx cache build` ensures the selected owners have current FileBlock revision sets; a true forced rebuild is a separate operation. Normal owner-backed commands automatically revalidate admitted inputs, reuse matching FileBlocks immediately, or rebuild changed files and publish atomically before querying.
+`ctx cache getStatus` asks the same coordinator predicate that load uses; it does not infer freshness from table existence. `ctx cache refresh` ensures the selected owners have current FileBlock revision sets; a true forced rebuild is a separate operation. Normal owner-backed commands automatically revalidate admitted inputs, reuse matching FileBlocks immediately, or rebuild changed files and publish atomically before querying.
 
-The cache contract applies to Codebase, the only owner persisted under ADR-008 in [[handbook/decisions]]. While the Rule, Skill, and Handbook owners still pass through the same cache, `ctx cache` continues to report them; that is transitional, and a document owner has no required cache state.
+The cache contract applies to Codebase as an optional, on-demand incremental accelerator under ADR-008 and ADR-012 in [[handbook/decisions]]. DB-less (`:memory:`) and hierarchical local-loading execution remain valid without requiring a prebuilt `cache.db`. While the Rule, Skill, and Handbook owners still pass through the same cache surface in transitional paths, `ctx cache` continues to report them; a document owner has no required cache state.
 
 Cache provenance is part of the runtime receipt — `fresh`, `rebuilt`, `fallback`, or `unavailable` — and must not be hidden behind a generic success state. See [[handbook/flow]] for the full lifecycle and [[handbook/evidence]] for what proves these behaviors.
 
 ## Acceptance meaning
 
-Acceptance is judged against the public `target.method` input/output contract. Internal command state, private properties, call order, cache decisions, transport formatting, and debug details are not acceptance criteria and must not become test assertions; they belong to temporary probes, revisions, or runtime logs. A route can be proven only from an actual CLI invocation and its returned result or error; documentation readback and schema readback are separate evidence.
+Acceptance is judged against public target.method input/output through the real executable, including the defined RPC2 envelope, ID, error, notification and batch behavior. Internal command state, private properties, call order, cache decisions, optional presentation and debug details are not test points. Both argv and --rpc2 stdin are public invocation surfaces; tests do not import the private dispatcher. Documentation/schema readback and development diagnostics remain separate from fixed-commit product acceptance.
 
 The procedure, the current lane, and the assertion policy are owned by `.claude/skills/test-system/SKILL.md`. This section states what counts as acceptance, not how to run it.
 
@@ -91,7 +90,7 @@ FileOwner applies global safety exclusions before repository policy. In a Git re
 
 ### `ctx.boundaries`
 
-CLI boundaries are defined by three rules: (1) CLI owns argument parsing, validation, and routing only; (2) each semantic module owns its business logic and internal state; (3) no semantic module may import a peer module or own data lifecycle. The Unified Data Service owns the `file`, `sql`, and `cache` submodules: file admission and FileBlock publication, SQL projection, and cache freshness/lifecycle. Semantic modules request those capabilities through the Unified Data Service and shared FileBlock storage. CLI must not mutate FileBlocks; it may only request changes through module methods. Permanent tests validate only the public `target.method` input/output contract. Internal command state, private properties, call order, cache decisions, transport formatting, and debug details belong to temporary probes, revisions, or runtime logs, not tests.
+CLI boundaries are defined by three rules: (1) CLI owns message/argument admission, direct routing and RPC2 transport; (2) semantic modules own business logic and state; (3) no semantic module imports a peer or owns a data lifecycle. The Unified Data Service owns file admission/publication, SQL and cache. Permanent tests exercise public target.method input/output, including RPC2 envelopes, through the executable; private state/call order/cache decisions/debug details are not acceptance points.
 
 ### `ctx.call`
 
@@ -99,11 +98,11 @@ CLI is a thin projection of calls into stateful semantic Class Instances or name
 
 ### `ctx.cli`
 
-The canonical `tools.schema` uses one public command tree: one of the seven first-level entries (`help`, `sql`, `cache`, `rule`, `skill`, `handbook`, `codebase`) addresses a target, its method names the operation, and the payload definition, argv metadata, help, and owner routing belong to that same schema surface. This structure ensures each CLI surface is discoverable via `ctx help`, validated by JSON Schema Draft-07, and routed dynamically at runtime without a second CLI catalog or hardcoded command imports. The CLI does not own business logic; it reads `tools.schema` to build the command tree and delegates directly to the declared `target.method` implementation.
+The seven targets and 19 API identities remain unchanged. The sole schema supplies named params and metadata; the CLI directly routes RPC2 messages to existing domain classes without a second catalog or execution abstraction. The executable accepts argv or --rpc2 stdin and emits RPC2 responses; business meaning remains with the domain owner.
 
 ### `ctx.route`
 
-CliApplication imports the canonical nested `tools.schema` to build a runtime command tree. For each incoming command string, it resolves the `target.method`, validates arguments against that method's payload attributes, converts argv into the payload object, and loads the target owner through internal implementation routing. Descriptions, help, usage, and argv fields are projections of the same method node; there is no `tools.cli`, `apiRef`, or second command catalog. No business command is hard-coded into CliApplication. If a target owner is unavailable, the error is returned through the standard error transport with a non-zero result.
+CliApplication uses the original tools.schema consumer to admit envelope, exact method and named params/defaults, then resolves Worktree and directly invokes the domain class. Descriptions/help/usage/argv remain projections of that same method definition. No tools.cli, apiRef, second catalog or generic executor exists. Unavailable methods return -32601; process status follows the operational profile in [[handbook/api]], rather than encoding domain failure.
 
 ### `ctx.input`
 
@@ -111,7 +110,7 @@ OwnerInput is complete only when an added, removed, edited, newly excluded, or n
 
 ### `ctx.status`
 
-ctx cache status asks the same cache coordinator predicate used by load; it does not infer freshness from table existence. ctx cache build ensures selected owners have current FileBlock revision sets; a true forced rebuild is a separate operation. Normal owner-backed commands automatically revalidate admitted inputs, reuse matching FileBlocks immediately, or rebuild changed files and atomically publish before querying. Cache provenance is part of the runtime receipt (fresh, rebuilt, fallback, or unavailable) and must not be hidden behind a generic success state.
+ctx cache getStatus asks the same cache coordinator predicate used by load; it does not infer freshness from table existence. ctx cache refresh ensures selected owners have current FileBlock revision sets; a true forced rebuild is a separate operation. Normal owner-backed commands automatically revalidate admitted inputs, reuse matching FileBlocks immediately, or rebuild changed files and atomically publish before querying. Cache provenance is part of the runtime receipt (fresh, rebuilt, fallback, or unavailable) and must not be hidden behind a generic success state.
 
 ### `operations-call`
 

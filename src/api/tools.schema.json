@@ -1,0 +1,1323 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://context-weaver/tools/tools.schema.json",
+  "title": "Context Weaver JSON-RPC 2.0 tools schema",
+  "description": "The sole public API contract: JSON-RPC 2.0 requests with target.method identity and named params, success/error responses, and non-empty batches. Method definitions retain CLI metadata and payload constraints.",
+  "$comment": "Canonical RPC2 contract: the consumer validates original schemas and dispatches messages directly to existing domain classes. Root/batch schemas describe valid messages, not receiver error handling. MCP remains separate. JSON-RPC specification: https://www.jsonrpc.org/specification",
+  "oneOf": [
+    {
+      "$ref": "#/definitions/ApiRequest"
+    },
+    {
+      "$ref": "#/definitions/Response"
+    },
+    {
+      "$ref": "#/definitions/RequestBatch"
+    },
+    {
+      "$ref": "#/definitions/ResponseBatch"
+    }
+  ],
+  "definitions": {
+    "Id": {
+      "description": "JSON-RPC request identifier. Null is allowed by the base specification but discouraged; omitted id denotes a notification.",
+      "type": [
+        "string",
+        "number",
+        "null"
+      ]
+    },
+    "Request": {
+      "type": "object",
+      "description": "Generic JSON-RPC 2.0 envelope. Validate this before resolving a registered API method and validating its named params. An absent id is a notification and MUST NOT receive a response.",
+      "additionalProperties": false,
+      "required": [
+        "jsonrpc",
+        "method"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "id": {
+          "$ref": "#/definitions/Id"
+        },
+        "method": {
+          "type": "string"
+        },
+        "params": {
+          "type": [
+            "object",
+            "array"
+          ],
+          "description": "The base protocol permits positional or named params. The registered Context Weaver APIs specialize this to their existing named payload object."
+        }
+      }
+    },
+    "ApiRequest": {
+      "description": "The sole registered API method set, derived from the approved handbook/api.md identities. Each method definition owns its params schema and CLI metadata.",
+      "oneOf": [
+        {
+          "$ref": "#/definitions/help.render"
+        },
+        {
+          "$ref": "#/definitions/sql.query"
+        },
+        {
+          "$ref": "#/definitions/cache.getStatus"
+        },
+        {
+          "$ref": "#/definitions/cache.refresh"
+        },
+        {
+          "$ref": "#/definitions/cache.clear"
+        },
+        {
+          "$ref": "#/definitions/cache.gc"
+        },
+        {
+          "$ref": "#/definitions/rule.read"
+        },
+        {
+          "$ref": "#/definitions/skill.search"
+        },
+        {
+          "$ref": "#/definitions/skill.read"
+        },
+        {
+          "$ref": "#/definitions/skill.list"
+        },
+        {
+          "$ref": "#/definitions/handbook.read"
+        },
+        {
+          "$ref": "#/definitions/codebase.searchText"
+        },
+        {
+          "$ref": "#/definitions/codebase.readLines"
+        },
+        {
+          "$ref": "#/definitions/codebase.getStructure"
+        },
+        {
+          "$ref": "#/definitions/codebase.findCallers"
+        },
+        {
+          "$ref": "#/definitions/codebase.findCallees"
+        },
+        {
+          "$ref": "#/definitions/codebase.getDependencies"
+        },
+        {
+          "$ref": "#/definitions/codebase.getDependents"
+        },
+        {
+          "$ref": "#/definitions/codebase.getDataFlow"
+        },
+        {
+          "$ref": "#/definitions/codebase.findCallPath"
+        }
+      ]
+    },
+    "Error": {
+      "type": "object",
+      "description": "JSON-RPC error. Protocol/application classification and legacy domain-code mapping are runtime responsibilities.",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "message"
+      ],
+      "properties": {
+        "code": {
+          "type": "integer",
+          "description": "Integer JSON-RPC error code; -32700 parse error, -32600 invalid request, -32601 method not found, -32602 invalid params, -32603 internal error. Other codes follow the JSON-RPC reserved-range rules."
+        },
+        "message": {
+          "type": "string"
+        },
+        "data": {
+          "description": "Optional error details; legacy symbolic domain codes may be retained here."
+        }
+      }
+    },
+    "SuccessResponse": {
+      "type": "object",
+      "description": "A successful response echoes the request id and carries the method result as any JSON value. Notifications have no response.",
+      "additionalProperties": false,
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "id": {
+          "$ref": "#/definitions/Id"
+        },
+        "result": {
+          "description": "Existing method result. The method output metadata is descriptive, not an additional result-schema rejection gate."
+        }
+      }
+    },
+    "ErrorResponse": {
+      "type": "object",
+      "description": "A failed response echoes the request id, or uses null when the request identifier cannot be determined. Result and error are mutually exclusive.",
+      "additionalProperties": false,
+      "required": [
+        "jsonrpc",
+        "id",
+        "error"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "id": {
+          "$ref": "#/definitions/Id"
+        },
+        "error": {
+          "$ref": "#/definitions/Error"
+        }
+      }
+    },
+    "Response": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/SuccessResponse"
+        },
+        {
+          "$ref": "#/definitions/ErrorResponse"
+        }
+      ]
+    },
+    "RequestBatch": {
+      "type": "array",
+      "description": "A non-empty batch of valid registered calls/notifications. A receiver must handle invalid members individually; this schema does not define whole-batch failure behavior.",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/ApiRequest"
+      }
+    },
+    "ResponseBatch": {
+      "type": "array",
+      "description": "A non-empty batch of responses. Response ids correlate with requests, not array positions. An all-notification batch produces no response, not an empty array.",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/Response"
+      }
+    },
+    "help.render": {
+      "description": "Show command reference.",
+      "help": "Show command reference.",
+      "usage": "ctx help [--full]",
+      "output": "string",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Request"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "method": {
+              "const": "help.render"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [],
+              "properties": {
+                "root": {
+                  "type": "string",
+                  "description": "Project root override; defaults to call.worktree.cwd after worktree discovery. Multiple candidates return a WorktreeList."
+                },
+                "full": {
+                  "type": "boolean",
+                  "description": "Include the SQL examples and payload details.",
+                  "flag": "--full"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "sql.query": {
+      "description": "Query the project graph.",
+      "help": "Query the project graph.",
+      "usage": "ctx sql \"<SELECT ...>\" --seed <path> [--root <path>] [--owners <list>] [--up-levels <n>] [--expand-depth <n>] [--no-cache]",
+      "output": "SqlResult",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Request"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "method": {
+              "const": "sql.query"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "query",
+                "seed"
+              ],
+              "properties": {
+                "query": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "A read-only SELECT statement.",
+                  "position": 0
+                },
+                "root": {
+                  "type": "string",
+                  "description": "Project root override; defaults to call.worktree.cwd after worktree discovery. Multiple candidates return a WorktreeList."
+                },
+                "owners": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Owners to include (rules, skills, handbook, codebase).",
+                  "flag": "--owners"
+                },
+                "seed": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Seed file, symbol, or directory for hierarchical local loading.",
+                  "flag": "--seed"
+                },
+                "upLevels": {
+                  "type": "integer",
+                  "description": "Directory levels to step upward from seed.",
+                  "flag": "--up-levels",
+                  "minimum": 0
+                },
+                "expandDepth": {
+                  "type": "integer",
+                  "description": "Forward AST reference expansion depth from seed.",
+                  "flag": "--expand-depth",
+                  "minimum": 0
+                },
+                "maxFiles": {
+                  "type": "integer",
+                  "description": "Maximum files admitted during local loading.",
+                  "flag": "--max-files",
+                  "minimum": 1
+                },
+                "noCache": {
+                  "type": "boolean",
+                  "description": "Execute in memory without reading or writing cache.db (defaults to config cache.enabled).",
+                  "flag": "--no-cache"
+                }
+              }
+            }
+          },
+          "required": [
+            "params"
+          ]
+        }
+      ]
+    },
+    "cache.getStatus": {
+      "description": "Read graph freshness.",
+      "help": "Read graph freshness.",
+      "usage": "ctx cache getStatus [owners]",
+      "output": "CacheStatus",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Request"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "method": {
+              "const": "cache.getStatus"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [],
+              "properties": {
+                "root": {
+                  "type": "string",
+                  "description": "Project root override; defaults to call.worktree.cwd after worktree discovery. Multiple candidates return a WorktreeList."
+                },
+                "owners": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Owners to include (rules, skills, handbook, codebase).",
+                  "position": 0
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "cache.refresh": {
+      "description": "Refresh missing or stale owner data incrementally.",
+      "help": "Refresh missing or stale owner data incrementally.",
+      "usage": "ctx cache refresh [owners]",
+      "output": "CacheBuild",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Request"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "method": {
+              "const": "cache.refresh"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [],
+              "properties": {
+                "root": {
+                  "type": "string",
+                  "description": "Project root override; defaults to call.worktree.cwd after worktree discovery. Multiple candidates return a WorktreeList."
+                },
+                "owners": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Owners to include (rules, skills, handbook, codebase).",
+                  "position": 0
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "cache.clear": {
+      "description": "Clear project graph.",
+      "help": "Clear project graph.",
+      "usage": "ctx cache clear [owners]",
+      "output": "CacheClear",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Request"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "method": {
+              "const": "cache.clear"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [],
+              "properties": {
+                "root": {
+                  "type": "string",
+                  "description": "Project root override; defaults to call.worktree.cwd after worktree discovery. Multiple candidates return a WorktreeList."
+                },
+                "owners": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Owners to include (rules, skills, handbook, codebase).",
+                  "position": 0
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "cache.gc": {
+      "description": "Compact cache.db and prune stale roots and retired snapshots.",
+      "help": "Compact cache.db and prune stale roots and retired snapshots.",
+      "usage": "ctx cache gc [--root <path>]",
+      "output": "CacheGc",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Request"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "method": {
+              "const": "cache.gc"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [],
+              "properties": {
+                "root": {
+                  "type": "string",
+                  "description": "Project root override; defaults to call.worktree.cwd after worktree discovery. Multiple candidates return a WorktreeList."
+                }
+              }
+            }
+          },
+          "required": [
+            "params"
+          ]
+        }
+      ]
+    },
+    "rule.read": {
+      "description": "Read rule projection.",
+      "help": "Read rule projection.",
+      "usage": "ctx rule [--root <path>]",
+      "output": "RuleResult",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Request"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "method": {
+              "const": "rule.read"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [],
+              "properties": {
+                "root": {
+                  "type": "string",
+                  "description": "Project root override; defaults to call.worktree.cwd after worktree discovery. Multiple candidates return a WorktreeList."
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "skill.search": {
+      "description": "Find skills.",
+      "help": "Find skills.",
+      "usage": "ctx skill search [term]",
+      "output": "SkillReport",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Request"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "method": {
+              "const": "skill.search"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [],
+              "properties": {
+                "root": {
+                  "type": "string",
+                  "description": "Project root override; defaults to call.worktree.cwd after worktree discovery. Multiple candidates return a WorktreeList."
+                },
+                "query": {
+                  "type": "string",
+                  "description": "Search terms.",
+                  "rest": true
+                },
+                "limit": {
+                  "type": "integer",
+                  "description": "Maximum number of skills returned.",
+                  "flag": "--limit",
+                  "minimum": 1,
+                  "default": 20
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "skill.read": {
+      "description": "Load a skill.",
+      "help": "Load a skill.",
+      "usage": "ctx skill read <name> [into...]",
+      "output": "SkillLoad",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Request"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "method": {
+              "const": "skill.read"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name"
+              ],
+              "properties": {
+                "root": {
+                  "type": "string",
+                  "description": "Project root override; defaults to call.worktree.cwd after worktree discovery. Multiple candidates return a WorktreeList."
+                },
+                "name": {
+                  "type": "string",
+                  "description": "Skill name.",
+                  "position": 0
+                },
+                "into": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Targets the skill content is loaded into.",
+                  "position": 1,
+                  "rest": true,
+                  "default": []
+                }
+              }
+            }
+          },
+          "required": [
+            "params"
+          ]
+        }
+      ]
+    },
+    "skill.list": {
+      "description": "List skills.",
+      "help": "List skills.",
+      "usage": "ctx skill list",
+      "output": "SkillList",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Request"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "method": {
+              "const": "skill.list"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [],
+              "properties": {
+                "root": {
+                  "type": "string",
+                  "description": "Project root override; defaults to call.worktree.cwd after worktree discovery. Multiple candidates return a WorktreeList."
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "handbook.read": {
+      "description": "Read handbook (maintenance).",
+      "help": "Read handbook (maintenance).",
+      "usage": "ctx handbook [--chapter <name>|--tags <list>|--ids <list>]",
+      "output": "ModuleStatus",
+      "disabled": true,
+      "allOf": [
+        {
+          "$ref": "#/definitions/Request"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "method": {
+              "const": "handbook.read"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [],
+              "properties": {
+                "root": {
+                  "type": "string",
+                  "description": "Project root override; defaults to call.worktree.cwd after worktree discovery. Multiple candidates return a WorktreeList."
+                },
+                "chapter": {
+                  "type": "string",
+                  "description": "Chapter name.",
+                  "flag": "--chapter"
+                },
+                "tags": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Tags to select.",
+                  "flag": "--tags"
+                },
+                "ids": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Ids to select.",
+                  "flag": "--ids"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "codebase.searchText": {
+      "description": "Find where a string occurs in source.",
+      "help": "Find where a string occurs in source.",
+      "usage": "ctx codebase searchText <query> --seed <path> [--limit <n>] [--path <prefix>] [--up-levels <n>] [--expand-depth <n>] [--no-cache]",
+      "output": "SearchResult",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Request"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "method": {
+              "const": "codebase.searchText"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "query",
+                "seed"
+              ],
+              "properties": {
+                "root": {
+                  "type": "string",
+                  "description": "Project root override; defaults to call.worktree.cwd after worktree discovery. Multiple candidates return a WorktreeList."
+                },
+                "query": {
+                  "type": "string",
+                  "description": "String to find in source.",
+                  "rest": true
+                },
+                "limit": {
+                  "type": "integer",
+                  "description": "Maximum number of hits.",
+                  "flag": "--limit",
+                  "minimum": 1,
+                  "default": 20
+                },
+                "path": {
+                  "type": "string",
+                  "description": "Only search paths under this prefix.",
+                  "flag": "--path"
+                },
+                "seed": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Seed file, symbol, or directory for hierarchical local loading.",
+                  "flag": "--seed"
+                },
+                "upLevels": {
+                  "type": "integer",
+                  "description": "Directory levels to step upward from seed.",
+                  "flag": "--up-levels",
+                  "minimum": 0
+                },
+                "expandDepth": {
+                  "type": "integer",
+                  "description": "Forward AST reference expansion depth from seed.",
+                  "flag": "--expand-depth",
+                  "minimum": 0
+                },
+                "maxFiles": {
+                  "type": "integer",
+                  "description": "Maximum files admitted during local loading.",
+                  "flag": "--max-files",
+                  "minimum": 1
+                },
+                "noCache": {
+                  "type": "boolean",
+                  "description": "Execute in memory without reading or writing cache.db (defaults to config cache.enabled).",
+                  "flag": "--no-cache"
+                }
+              }
+            }
+          },
+          "required": [
+            "params"
+          ]
+        }
+      ]
+    },
+    "codebase.readLines": {
+      "description": "Read source lines.",
+      "help": "Read source lines.",
+      "usage": "ctx codebase readLines <path> [--start <n>] [--end <n>]",
+      "output": "SensorReport",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Request"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "method": {
+              "const": "codebase.readLines"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "path"
+              ],
+              "properties": {
+                "root": {
+                  "type": "string",
+                  "description": "Project root override; defaults to call.worktree.cwd after worktree discovery. Multiple candidates return a WorktreeList."
+                },
+                "path": {
+                  "type": "string",
+                  "description": "Source file path relative to the root.",
+                  "position": 0
+                },
+                "start": {
+                  "type": "integer",
+                  "description": "First line (1-based).",
+                  "flag": "--start",
+                  "minimum": 1,
+                  "default": 1
+                },
+                "end": {
+                  "type": "integer",
+                  "description": "Last line (inclusive).",
+                  "flag": "--end",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "required": [
+            "params"
+          ]
+        }
+      ]
+    },
+    "codebase.getStructure": {
+      "description": "Structure tree of a symbol or file.",
+      "help": "Structure tree of a symbol or file.",
+      "usage": "ctx codebase getStructure <symbol> --seed <path> [--depth <n>] [--up-levels <n>] [--expand-depth <n>] [--no-cache]",
+      "output": "GraphFlow",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Request"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "method": {
+              "const": "codebase.getStructure"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "symbol",
+                "seed"
+              ],
+              "properties": {
+                "root": {
+                  "type": "string",
+                  "description": "Project root override; defaults to call.worktree.cwd after worktree discovery. Multiple candidates return a WorktreeList."
+                },
+                "symbol": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Symbol or file path.",
+                  "position": 0
+                },
+                "depth": {
+                  "type": "integer",
+                  "description": "Nesting depth.",
+                  "flag": "--depth",
+                  "minimum": 1,
+                  "default": 2
+                },
+                "seed": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Seed file, symbol, or directory for hierarchical local loading.",
+                  "flag": "--seed"
+                },
+                "upLevels": {
+                  "type": "integer",
+                  "description": "Directory levels to step upward from seed.",
+                  "flag": "--up-levels",
+                  "minimum": 0
+                },
+                "expandDepth": {
+                  "type": "integer",
+                  "description": "Forward AST reference expansion depth from seed.",
+                  "flag": "--expand-depth",
+                  "minimum": 0
+                },
+                "maxFiles": {
+                  "type": "integer",
+                  "description": "Maximum files admitted during local loading.",
+                  "flag": "--max-files",
+                  "minimum": 1
+                },
+                "noCache": {
+                  "type": "boolean",
+                  "description": "Execute in memory without reading or writing cache.db (defaults to config cache.enabled).",
+                  "flag": "--no-cache"
+                }
+              }
+            }
+          },
+          "required": [
+            "params"
+          ]
+        }
+      ]
+    },
+    "codebase.findCallers": {
+      "description": "Find resolved callers of an exact symbol.",
+      "help": "Find resolved callers of an exact symbol.",
+      "usage": "ctx codebase findCallers <symbol> --seed <path> [--up-levels <n>] [--expand-depth <n>] [--no-cache]",
+      "output": "GraphFlow",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Request"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "method": {
+              "const": "codebase.findCallers"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "symbol",
+                "seed"
+              ],
+              "properties": {
+                "root": {
+                  "type": "string",
+                  "description": "Project root override; defaults to call.worktree.cwd after worktree discovery. Multiple candidates return a WorktreeList."
+                },
+                "symbol": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Symbol or file path.",
+                  "position": 0
+                },
+                "seed": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Seed file, symbol, or directory for hierarchical local loading.",
+                  "flag": "--seed"
+                },
+                "upLevels": {
+                  "type": "integer",
+                  "description": "Directory levels to step upward from seed.",
+                  "flag": "--up-levels",
+                  "minimum": 0
+                },
+                "expandDepth": {
+                  "type": "integer",
+                  "description": "Forward AST reference expansion depth from seed.",
+                  "flag": "--expand-depth",
+                  "minimum": 0
+                },
+                "maxFiles": {
+                  "type": "integer",
+                  "description": "Maximum files admitted during local loading.",
+                  "flag": "--max-files",
+                  "minimum": 1
+                },
+                "noCache": {
+                  "type": "boolean",
+                  "description": "Execute in memory without reading or writing cache.db (defaults to config cache.enabled).",
+                  "flag": "--no-cache"
+                }
+              }
+            }
+          },
+          "required": [
+            "params"
+          ]
+        }
+      ]
+    },
+    "codebase.findCallees": {
+      "description": "List callees, including unresolved external calls.",
+      "help": "List callees, including unresolved external calls.",
+      "usage": "ctx codebase findCallees <symbol> --seed <path> [--up-levels <n>] [--expand-depth <n>] [--no-cache]",
+      "output": "GraphFlow",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Request"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "method": {
+              "const": "codebase.findCallees"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "symbol",
+                "seed"
+              ],
+              "properties": {
+                "root": {
+                  "type": "string",
+                  "description": "Project root override; defaults to call.worktree.cwd after worktree discovery. Multiple candidates return a WorktreeList."
+                },
+                "symbol": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Symbol or file path.",
+                  "position": 0
+                },
+                "seed": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Seed file, symbol, or directory for hierarchical local loading.",
+                  "flag": "--seed"
+                },
+                "upLevels": {
+                  "type": "integer",
+                  "description": "Directory levels to step upward from seed.",
+                  "flag": "--up-levels",
+                  "minimum": 0
+                },
+                "expandDepth": {
+                  "type": "integer",
+                  "description": "Forward AST reference expansion depth from seed.",
+                  "flag": "--expand-depth",
+                  "minimum": 0
+                },
+                "maxFiles": {
+                  "type": "integer",
+                  "description": "Maximum files admitted during local loading.",
+                  "flag": "--max-files",
+                  "minimum": 1
+                },
+                "noCache": {
+                  "type": "boolean",
+                  "description": "Execute in memory without reading or writing cache.db (defaults to config cache.enabled).",
+                  "flag": "--no-cache"
+                }
+              }
+            }
+          },
+          "required": [
+            "params"
+          ]
+        }
+      ]
+    },
+    "codebase.getDependencies": {
+      "description": "List file dependencies.",
+      "help": "List file dependencies.",
+      "usage": "ctx codebase getDependencies <symbol> --seed <path> [--up-levels <n>] [--expand-depth <n>] [--no-cache]",
+      "output": "GraphFlow",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Request"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "method": {
+              "const": "codebase.getDependencies"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "symbol",
+                "seed"
+              ],
+              "properties": {
+                "root": {
+                  "type": "string",
+                  "description": "Project root override; defaults to call.worktree.cwd after worktree discovery. Multiple candidates return a WorktreeList."
+                },
+                "symbol": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Symbol or file path.",
+                  "position": 0
+                },
+                "seed": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Seed file, symbol, or directory for hierarchical local loading.",
+                  "flag": "--seed"
+                },
+                "upLevels": {
+                  "type": "integer",
+                  "description": "Directory levels to step upward from seed.",
+                  "flag": "--up-levels",
+                  "minimum": 0
+                },
+                "expandDepth": {
+                  "type": "integer",
+                  "description": "Forward AST reference expansion depth from seed.",
+                  "flag": "--expand-depth",
+                  "minimum": 0
+                },
+                "maxFiles": {
+                  "type": "integer",
+                  "description": "Maximum files admitted during local loading.",
+                  "flag": "--max-files",
+                  "minimum": 1
+                },
+                "noCache": {
+                  "type": "boolean",
+                  "description": "Execute in memory without reading or writing cache.db (defaults to config cache.enabled).",
+                  "flag": "--no-cache"
+                }
+              }
+            }
+          },
+          "required": [
+            "params"
+          ]
+        }
+      ]
+    },
+    "codebase.getDependents": {
+      "description": "List files depending on this file.",
+      "help": "List files depending on this file.",
+      "usage": "ctx codebase getDependents <symbol> --seed <path> [--up-levels <n>] [--expand-depth <n>] [--no-cache]",
+      "output": "GraphFlow",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Request"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "method": {
+              "const": "codebase.getDependents"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "symbol",
+                "seed"
+              ],
+              "properties": {
+                "root": {
+                  "type": "string",
+                  "description": "Project root override; defaults to call.worktree.cwd after worktree discovery. Multiple candidates return a WorktreeList."
+                },
+                "symbol": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Symbol or file path.",
+                  "position": 0
+                },
+                "seed": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Seed file, symbol, or directory for hierarchical local loading.",
+                  "flag": "--seed"
+                },
+                "upLevels": {
+                  "type": "integer",
+                  "description": "Directory levels to step upward from seed.",
+                  "flag": "--up-levels",
+                  "minimum": 0
+                },
+                "expandDepth": {
+                  "type": "integer",
+                  "description": "Forward AST reference expansion depth from seed.",
+                  "flag": "--expand-depth",
+                  "minimum": 0
+                },
+                "maxFiles": {
+                  "type": "integer",
+                  "description": "Maximum files admitted during local loading.",
+                  "flag": "--max-files",
+                  "minimum": 1
+                },
+                "noCache": {
+                  "type": "boolean",
+                  "description": "Execute in memory without reading or writing cache.db (defaults to config cache.enabled).",
+                  "flag": "--no-cache"
+                }
+              }
+            }
+          },
+          "required": [
+            "params"
+          ]
+        }
+      ]
+    },
+    "codebase.getDataFlow": {
+      "description": "Project method-local inputs, calls and return evidence; partial analysis.",
+      "help": "Project method-local inputs, calls and return evidence; partial analysis.",
+      "usage": "ctx codebase getDataFlow <symbol> --seed <path> [--up-levels <n>] [--expand-depth <n>] [--no-cache]",
+      "output": "GraphFlow",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Request"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "method": {
+              "const": "codebase.getDataFlow"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "symbol",
+                "seed"
+              ],
+              "properties": {
+                "root": {
+                  "type": "string",
+                  "description": "Project root override; defaults to call.worktree.cwd after worktree discovery. Multiple candidates return a WorktreeList."
+                },
+                "symbol": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Symbol or file path.",
+                  "position": 0
+                },
+                "seed": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Seed file, symbol, or directory for hierarchical local loading.",
+                  "flag": "--seed"
+                },
+                "upLevels": {
+                  "type": "integer",
+                  "description": "Directory levels to step upward from seed.",
+                  "flag": "--up-levels",
+                  "minimum": 0
+                },
+                "expandDepth": {
+                  "type": "integer",
+                  "description": "Forward AST reference expansion depth from seed.",
+                  "flag": "--expand-depth",
+                  "minimum": 0
+                },
+                "maxFiles": {
+                  "type": "integer",
+                  "description": "Maximum files admitted during local loading.",
+                  "flag": "--max-files",
+                  "minimum": 1
+                },
+                "noCache": {
+                  "type": "boolean",
+                  "description": "Execute in memory without reading or writing cache.db (defaults to config cache.enabled).",
+                  "flag": "--no-cache"
+                }
+              }
+            }
+          },
+          "required": [
+            "params"
+          ]
+        }
+      ]
+    },
+    "codebase.findCallPath": {
+      "description": "Find a bounded path through resolved call edges (16 levels, 1000 states).",
+      "help": "Find a bounded path through resolved call edges (16 levels, 1000 states).",
+      "usage": "ctx codebase findCallPath <from> <to> --seed <path> [--up-levels <n>] [--expand-depth <n>] [--no-cache]",
+      "output": "GraphFlow",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Request"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "method": {
+              "const": "codebase.findCallPath"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "from",
+                "to",
+                "seed"
+              ],
+              "properties": {
+                "root": {
+                  "type": "string",
+                  "description": "Project root override; defaults to call.worktree.cwd after worktree discovery. Multiple candidates return a WorktreeList."
+                },
+                "from": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Start point.",
+                  "position": 0
+                },
+                "to": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "End point.",
+                  "position": 1
+                },
+                "seed": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Seed file, symbol, or directory for hierarchical local loading.",
+                  "flag": "--seed"
+                },
+                "upLevels": {
+                  "type": "integer",
+                  "description": "Directory levels to step upward from seed.",
+                  "flag": "--up-levels",
+                  "minimum": 0
+                },
+                "expandDepth": {
+                  "type": "integer",
+                  "description": "Forward AST reference expansion depth from seed.",
+                  "flag": "--expand-depth",
+                  "minimum": 0
+                },
+                "maxFiles": {
+                  "type": "integer",
+                  "description": "Maximum files admitted during local loading.",
+                  "flag": "--max-files",
+                  "minimum": 1
+                },
+                "noCache": {
+                  "type": "boolean",
+                  "description": "Execute in memory without reading or writing cache.db (defaults to config cache.enabled).",
+                  "flag": "--no-cache"
+                }
+              }
+            }
+          },
+          "required": [
+            "params"
+          ]
+        }
+      ]
+    }
+  }
+}

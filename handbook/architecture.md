@@ -1,7 +1,7 @@
 ---
 tags: [handbook, architecture, runtime]
 description: "System context, the FileBlock ground model, projection layers, and the constraints that bind every architectural change."
-version: 2
+version: 3
 ---
 
 # Architecture
@@ -32,7 +32,11 @@ One owner per layer. A layer never reaches around the layer above it to a peer, 
 
 ## Persistence scope
 
-Only Codebase is persisted in the cache and projected into derived rows. Handbook, Rule, and Skill keep the FileBlock as their processing form, built by the owner producer from files that `FileOwner` admits, but those FileBlocks live in an in-memory database for the request. They have no manifest, no freshness state, and no required node or edge rows; their text is found by real-time SQL search over the JSONB. See ADR-008 in [[handbook/decisions]].
+All four semantic services can operate in an in-memory SQLite database over admitted FileBlocks; persistent `cache.db` is an **optional, on-demand incremental accelerator** for Codebase rather than a mandatory prerequisite (ADR-008, ADR-012 in [[handbook/decisions]]).
+
+- **Hierarchical local loading**: Codebase admission may start from a query seed (file, symbol, or directory) and load files incrementally by AST references or directory levels within a bounded budget, rather than scanning the entire repository tree upfront.
+- **Incremental DB cache**: When persistence is enabled, `cache.db` incrementally stores and updates only the visited Codebase FileBlocks and their derived `node_rows`/`edge_rows` (keyed by content hash). Partial working-set caches explicitly report `partial` coverage, covered scope, and continuation so local results are never confused with whole-repo proof.
+- **Document owners**: Handbook, Rule, and Skill FileBlocks live in memory for the request, with no manifest, no freshness state, and no required node or edge rows; their text is found by real-time SQL search over the JSONB.
 
 ## Projection layer
 

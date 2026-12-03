@@ -1,7 +1,7 @@
 ---
 tags: [handbook, definition, product]
 description: "What Context Weaver is, the problem it solves, who it serves, its scope, and its explicit non-goals."
-version: 3
+version: 6
 ---
 
 # Definition
@@ -20,7 +20,7 @@ The canonical route is fixed:
 source -> FileBlock JSONB -> SQL projection -> operation -> implementation -> proof
 ```
 
-Every semantic source file is admitted as one complete JSONB FileBlock. Codebase FileBlocks are persisted in the cache, and its objects, relations, selections, diagnostics, named views, and command results are SQL projections over those revisions. Handbook, Rule, and Skill FileBlocks exist only for the request, in an in-memory database that SQL searches in real time; they are not persisted and need no graph rows (ADR-008 in [[handbook/decisions]]). The CLI and any future Web UI are projections of that data, not a second definition of the product.
+Every semantic source file is admitted as one complete JSONB FileBlock. All four semantic services — Handbook, Rule, Skill, and Codebase — can execute over their admitted FileBlocks in SQLite (`:memory:` via `--no-cache` or persistent incremental `cache.db`, enabled by default via `cache.enabled: true`). For Codebase, admission defaults to hierarchical local loading (from an explicit or smart-inferred `--seed` along native AST `imports`/`reexports` or directory levels within `config.local` bounds) and resolves cross-file calls from native `imports`/`reexports` definitions. `cache.db` acts as an incremental accelerator with automated compaction (`auto_vacuum=INCREMENTAL`, `VACUUM`, `PRAGMA optimize`), stale-file pruning, and `cache.gc` TTL/LRU lifecycle management (ADR-008, ADR-012 in [[handbook/decisions]]). Full token-level AST serialization (`serializeAst`) remains a separate on-demand debug/test method rather than persisting full token trees into `cache.db`. The CLI and any future Web UI are projections of that data, not a second definition of the product.
 
 ## Why
 
@@ -42,7 +42,7 @@ The Handbook owns product meaning and architecture reasoning. The runtime builds
 - **Handbook** owns what the product is, why it exists, who owns what, when its meaning applies, and where the truth lives. It is the `handbook` semantic service.
 - **Rule** owns project and global `AGENTS.md` constraints.
 - **Skill** owns project and configured global `SKILL.md` procedures.
-- **Codebase** owns admitted implementation files, parser evidence, and complete ASTs.
+- **Codebase** owns admitted implementation files, parser evidence (`nodes`, `edges`, `source_text`), and on-demand AST debug serialization (`serializeAst`).
 - **Unified Data Service** owns the `file`, `sql`, and `cache` capabilities that the four semantic services request. It is not a fifth semantic owner.
 - **CLI** is a thin router over those capabilities. It owns argument admission, schema routing, service invocation, and output or error transport, and nothing else.
 - **The caller** — usually an agent — is the only party permitted to combine information across modules, and it does so by making separate calls and interpreting the separate results.
@@ -61,9 +61,9 @@ Review it when the execution boundary changes, when a new semantic service is pr
 | --- | --- |
 | Product and architecture meaning | `handbook/`, indexed by `handbook/README.md` |
 | Agent entry rules, product boundary, invariants, development method | `AGENTS.md` |
-| Public command definition | `common/tools/tools.schema.json` (JSON Schema Draft-07), loaded through `common/tools/tools.schema.mjs` |
-| Implementation | `codebase/` |
-| Data and tool contracts | `common/` |
+| Public command definition | `src/api/tools.schema.json` (JSON Schema Draft-07), loaded through `src/api/tools.schema.mjs` |
+| Implementation | `src/`, grouped by the domains and support responsibilities in [[handbook/modules]] |
+| Data and tool contracts | `src/api/`, `src/data/`, and each semantic domain; shared schema runtime at `src/schema/` |
 | Execution plans | `docs/plan/` |
 | Evidence and review records | `docs/report/`, `docs/reports/` |
 | Reusable agent procedures | `.claude/skills/*/SKILL.md` |

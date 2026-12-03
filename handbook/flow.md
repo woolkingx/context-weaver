@@ -1,7 +1,7 @@
 ---
 tags: [handbook, architecture, flow, lifecycle]
 description: "The ordered runtime path from a command string to a bounded result, the cache lifecycle states, and the failure routes at each step."
-version: 2
+version: 4
 ---
 
 # Flow
@@ -26,9 +26,11 @@ Admission comes first because cache identity is meaningless before the allowed s
 ## The route
 
 ```text
-CLI shell
-  -> tools.schema payload admission      (validate argv against the method's payload)
-  -> command owner                      (resolve target.method, load the owner)
+CLI argv or --rpc2 stdin document
+  -> RPC2 envelope and exact method admission
+  -> original named params/defaults
+  -> Worktree selection                 (WorktreeList is an early success result)
+  -> direct domain class method         (load and invoke the schema-selected owner)
   -> service or control entry           (one semantic service, or sql/cache)
   -> ContentOwner                       (decide the declared scope for this root)
   -> FileOwner.admit                    (apply global safety exclusions, then repository policy)
@@ -36,7 +38,8 @@ CLI shell
   -> cache decision                     (Codebase only: reuse, rebuild, or fall back)
   -> FileBlock JSONB                    (file_blocks for Codebase; an in-memory database for Handbook, Rule, Skill)
   -> derived rows and read-only views   (node_rows / edge_rows for Codebase, file_ast, SQL projections)
-  -> bounded result                     (with owner, revision, path, freshness, continuation)
+  -> bounded domain result              (with owner, revision, path, freshness, continuation)
+  -> RPC2 response                      (or no response for a valid notification)
 ```
 
 ## Cache lifecycle
@@ -70,7 +73,7 @@ Cache starts after the owner producer is correct. A no-cache execution produces 
 
 ## Rebuild and publication
 
-On a miss, the owner rebuilds only the changed FileBlocks, and the coordinator publishes the changed rows, the removed-file deletions, and the new manifest in one transaction. Readers observe one complete file-revision generation, never a mixture.
+On a miss or local expansion, the owner builds only the changed or newly visited FileBlocks, and the coordinator publishes the changed/added rows (plus removed-file deletions when in full-root mode) and the updated manifest in one transaction. Readers observe one complete file-revision generation, never a mixture. In DB-less (`:memory:`) mode, the admitted FileBlocks and derived projections live only for the request without touching disk.
 
 No node, edge, relation, or named view is updated separately, because every projection is derived from FileBlocks. A fresh manifest with matching FileBlock revisions projects immediately; a stale or missing revision rebuilds only that file's complete JSONB value first.
 
@@ -92,8 +95,8 @@ An owner may mark a step non-applicable only in its own contract.
 | Cache write or read fails during an otherwise valid run | Fall back to the producer with an audit warning. A cache failure cannot alter semantics or create a cache-specific schema branch. |
 | `FileOwner` or a required frontend unavailable | Return an unavailable result plus a recovery route. |
 | Git needed but unavailable during admission | Return unavailable naming `GIT_UNAVAILABLE`, and tell the caller to install Git or use an explicitly non-Git root. |
-| Target owner unavailable | Return the error through the standard error transport with a non-zero result. |
-| Input validation fails | Fail the call with an Error Object. |
+| Target owner unavailable | Return RPC2 -32601 with safe reason and recovery data. |
+| Input validation fails | Return the stage-specific RPC2 error from the profile in [[handbook/api]]. |
 | Cache invalidated | Return to FileBlock hashes. A fresh cache hit queries the derived rows without hydrating complete FileBlocks into Node.js. |
 
 A fallback preserves the invariant and discloses its reduced capability. It never silently converts failure into success.

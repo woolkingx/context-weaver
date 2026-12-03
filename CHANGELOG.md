@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased — RPC2 execution and API naming
+
+- Group product code and runtime schemas under `src/` by their existing domain and
+  data responsibilities; align CLI launchers, resource loading and tool paths.
+- Quarantine unused legacy CLI presentation files and the empty duplicate config
+  schema while retaining TokenBudgetTrimmer, WorldMap and Handbook block contracts.
+
+- Execute RPC2 messages directly on existing domain classes, including IDs,
+  notifications, per-item batch errors and scoped Worktree selection.
+- Breaking output change: argv and `ctx --rpc2` stdin both return RPC2 envelopes;
+  domain failures no longer use legacy CLI formatting or OS exit codes.
+- Keep warning audit initialization from preempting recoverable call errors.
+
+- Rename methods to describe their behavior; split call/dependency directions.
+- Retire codebase.relate/codebase.token and their lexical SQL synchronization,
+  preserving user JSON and legacy cache bytes. Old names have no aliases.
+- Reject unknown multi-method routes, resolve exact callable identities, and
+  derive bounded call paths through SQL canonical edges rather than substrings.
+
+
 This file projects changes for repository readers. The canonical project purpose and architecture remain in [the Handbook](handbook/README.md); this file does not define them. Entries under Unreleased describe worktree changes, not a published release.
 
 ## 0.2.0 — 2026-10-26
